@@ -1,0 +1,6 @@
+name: AuraMeta
+main: jc.ivanremoenunlago.ManaXPSync
+version: 1.0.0
+api-version: 1.13
+depend:
+  - AuraSkills
