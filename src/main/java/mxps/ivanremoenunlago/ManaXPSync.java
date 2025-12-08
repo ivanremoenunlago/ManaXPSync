@@ -2,6 +2,7 @@ package mxps.ivanremoenunlago;
 
 import mxps.ivanremoenunlago.listeners.ManaListener;
 import mxps.ivanremoenunlago.listeners.XPListener;
+import mxps.ivanremoenunlago.watchers.ManaXPWatcherTask;
 import org.bukkit.plugin.java.JavaPlugin;
 import dev.aurelium.auraskills.api.AuraSkillsApi;
 
@@ -21,6 +22,9 @@ public final class ManaXPSync extends JavaPlugin {
         // Register listeners
         getServer().getPluginManager().registerEvents(new XPListener(auraSkills), this);
         getServer().getPluginManager().registerEvents(new ManaListener(auraSkills), this);
+
+        // Start combined watcher task
+        getServer().getScheduler().runTaskTimer(this, new ManaXPWatcherTask(auraSkills), 20L, 10L);
 
         getLogger().info("ManaXPSync enabled and synchronizing Mana <-> XP.");
     }

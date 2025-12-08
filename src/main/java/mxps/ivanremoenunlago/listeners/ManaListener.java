@@ -9,6 +9,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 
 import static mxps.ivanremoenunlago.utils.XPUtils.getExpAtLevel;
+import static mxps.ivanremoenunlago.utils.XPUtils.setPlayerExperience;
 
 /**
  * Listener encargado de sincronizar el Mana de AuraSkills con la XP del jugador.
@@ -55,33 +56,8 @@ public class ManaListener implements Listener {
         setPlayerExperience(player, mana);
     }
 
-    /**
-     * Actualiza la XP y nivel del jugador en Minecraft según el valor recibido.
-     * Updates the player's XP and level in Minecraft based on the given value.
-     */
-    private void setPlayerExperience(Player player, int xp) {
 
-        // Reinicia XP y nivel antes de recalcular
-        // Reset XP and level before recalculating
-        player.setExp(0);
-        player.setLevel(0);
 
-        int level = 0;
-        // Calcula el nivel actual según la XP total
-        // Calculate current level based on total XP
-        while (xp >= getExpAtLevel(level)) {
-            xp -= getExpAtLevel(level);
-            level++;
-        }
-
-        player.setLevel(level);
-        int xpForNext = getExpAtLevel(level);
-        if (xpForNext > 0) {
-            // Asigna la fracción de XP para el siguiente nivel
-            // Set the fractional XP progress to next level
-            player.setExp((float) xp / (float) xpForNext);
-        }
-    }
 
 
 }

@@ -3,14 +3,14 @@ package mxps.ivanremoenunlago.utils;
 import org.bukkit.entity.Player;
 
 /**
- * Clase utilitaria para cálculos de XP y niveles.
  * Utility class for XP and level calculations.
+ * Clase utilitaria para cálculos de XP y niveles.
  */
 public class XPUtils {
 
     /**
-     * Calcula la cantidad de XP necesaria para subir al siguiente nivel.
-     * Calculates the amount of XP needed to reach the next level.
+     * Calculates the XP needed for the next level.
+     * Calcula la XP necesaria para subir al siguiente nivel.
      */
     public static int getExpAtLevel(int level) {
         if (level <= 15) return 2 * level + 7;
@@ -19,8 +19,8 @@ public class XPUtils {
     }
 
     /**
-     * Obtiene la XP total del jugador combinando nivel y progreso de XP.
-     * Gets the player's total XP combining level and XP progress.
+     * Gets total XP of the player combining level and progress.
+     * Obtiene la XP total del jugador combinando nivel y progreso.
      */
     public static int getTotalExperience(Player player) {
         int exp = Math.round(player.getExp() * player.getExpToLevel());
@@ -34,8 +34,8 @@ public class XPUtils {
     }
 
     /**
-     * Calcula el nivel y la fracción de XP para un total de XP dado.
-     * Calculates the level and fractional XP progress for a given total XP.
+     * Calculates level and remaining XP from a total XP value.
+     * Calcula el nivel y XP restante a partir de una XP total.
      */
     public static int[] getLevelAndProgress(int totalXP) {
         int level = 0;
@@ -44,5 +44,34 @@ public class XPUtils {
             level++;
         }
         return new int[]{level, totalXP}; // [level, remaining XP]
+    }
+
+    /**
+     * Sets the player's XP and level according to a total XP value.
+     * Actualiza la XP y nivel del jugador según el valor total de XP.
+     */
+    public static void setPlayerExperience(Player player, int xp) {
+
+        // Reset XP and level before recalculating
+        player.setExp(0);
+        player.setLevel(0);
+        player.setTotalExperience(0);
+
+        int level = 0;
+        int remaining = xp;
+
+        while (remaining >= getExpAtLevel(level)) {
+            remaining -= getExpAtLevel(level);
+            level++;
+        }
+
+        player.setLevel(level);
+
+        int xpForNext = getExpAtLevel(level);
+        if (xpForNext > 0) {
+            player.setExp((float) remaining / (float) xpForNext);
+        }
+
+        player.setTotalExperience(xp);
     }
 }
