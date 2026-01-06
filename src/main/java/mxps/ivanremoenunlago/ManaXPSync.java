@@ -20,8 +20,8 @@ public final class ManaXPSync extends JavaPlugin {
         this.auraSkills = AuraSkillsApi.get();
 
         // Register listeners
-        getServer().getPluginManager().registerEvents(new XPListener(auraSkills), this);
-        getServer().getPluginManager().registerEvents(new ManaListener(auraSkills), this);
+        //getServer().getPluginManager().registerEvents(new XPListener(auraSkills), this);
+        //getServer().getPluginManager().registerEvents(new ManaListener(auraSkills), this);
 
         // Start combined watcher task
         getServer().getScheduler().runTaskTimer(this, new ManaXPWatcherTask(auraSkills), 20L, 10L);
