@@ -52,7 +52,9 @@ public class XPUtils {
      */
     public static void setPlayerExperience(Player player, int xp) {
 
-        // Reset XP and level before recalculating
+        // Evitar valores negativos que rompen Bukkit
+        if (xp < 0) xp = 0;
+
         player.setExp(0);
         player.setLevel(0);
         player.setTotalExperience(0);
@@ -69,9 +71,17 @@ public class XPUtils {
 
         int xpForNext = getExpAtLevel(level);
         if (xpForNext > 0) {
-            player.setExp((float) remaining / (float) xpForNext);
+
+            float progress = (float) remaining / (float) xpForNext;
+
+            // Bukkit exige 0.0–1.0
+            if (Float.isNaN(progress) || progress < 0f) progress = 0f;
+            if (progress > 1f) progress = 1f;
+
+            player.setExp(progress);
         }
 
         player.setTotalExperience(xp);
     }
+
 }

@@ -1,7 +1,5 @@
 package mxps.ivanremoenunlago;
 
-import mxps.ivanremoenunlago.listeners.ManaListener;
-import mxps.ivanremoenunlago.listeners.XPListener;
 import mxps.ivanremoenunlago.watchers.ManaXPWatcherTask;
 import org.bukkit.plugin.java.JavaPlugin;
 import dev.aurelium.auraskills.api.AuraSkillsApi;
