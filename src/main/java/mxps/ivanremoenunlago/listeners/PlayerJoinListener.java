@@ -11,6 +11,8 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.scheduler.BukkitRunnable;
 
+import java.util.UUID;
+
 /**
  * Listener que sincroniza el mana a XP cuando el jugador entra al servidor.
  * Usa directamente user.isLoaded() (disponible en la interfaz SkillsUser) para
@@ -29,33 +31,45 @@ public class PlayerJoinListener implements Listener {
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         final Player player = event.getPlayer();
+        final UUID uuid = player.getUniqueId();
+
+        // Marca que vamos a sincronizar este jugador para que el watcher lo ignore
+        plugin.startPlayerSync(uuid);
 
         // Parámetros ajustables (valores por defecto razonables)
-        final int maxAttempts = 12; // aumentar reintentos cortos
-        final long period = 2L; // 2 ticks (~100ms) entre intentos - primer intento tras ~100ms
+        final int maxAttempts = 10; // más intentos pero más rápidos
+        final long period = 2L; // 2 ticks (~100ms) entre intentos - primer intento tras ~500ms (10 ticks)
+        final long initialDelay = 5L; // Primer intento tras 5 ticks (~250ms)
 
         new BukkitRunnable() {
             int attempts = 0;
+            int initialXP = -1; // Guardar XP inicial al primer intento
+
+            private void finishAndCancel() {
+                // Liberar bloqueo antes de cancelar
+                plugin.endPlayerSync(uuid);
+                cancel();
+            }
 
             @Override
             public void run() {
                 attempts++;
 
                 if (!player.isOnline()) {
-                    cancel();
+                    finishAndCancel();
                     return;
                 }
 
                 if (auraApi == null) {
                     plugin.getLogger().warning("[MXPS] AuraSkills API no disponible al sincronizar " + player.getName() + " (intento " + attempts + ")");
-                    if (attempts >= maxAttempts) cancel();
+                    if (attempts >= maxAttempts) finishAndCancel();
                     return;
                 }
 
                 SkillsUser user = auraApi.getUser(player.getUniqueId());
                 if (user == null) {
                     plugin.getLogger().fine("[MXPS] SkillsUser aún no disponible para " + player.getName() + " (intento " + attempts + ")");
-                    if (attempts >= maxAttempts) cancel();
+                    if (attempts >= maxAttempts) finishAndCancel();
                     return;
                 }
 
@@ -73,7 +87,7 @@ public class PlayerJoinListener implements Listener {
                     plugin.getLogger().fine("[MXPS] SkillsUser aún no inicializado para " + player.getName() + " (intento " + attempts + ")");
                     if (attempts >= maxAttempts) {
                         plugin.getLogger().warning("[MXPS] SkillsUser nunca inicializó correctamente para " + player.getName() + " tras " + attempts + " intentos.");
-                        cancel();
+                        finishAndCancel();
                     }
                     return;
                 }
@@ -84,51 +98,65 @@ public class PlayerJoinListener implements Listener {
 
                 int currentXP = XPUtils.getTotalExperience(player);
 
+                // En el primer intento, guardar XP inicial para detectar ganancias
+                if (initialXP == -1) {
+                    initialXP = currentXP;
+                }
+
                 plugin.getLogger().fine("[MXPS] intento " + attempts + " - " + player.getName() + ": mana=" + mana + ", currentTotalXP=" + currentXP + ", targetXP=" + manaAsXp);
 
-                if (currentXP != manaAsXp) {
-                    plugin.getLogger().info("[MXPS] Sincronizando XP desde Mana para " + player.getName() + " -> " + manaAsXp + " (intento " + attempts + ")");
-                    XPUtils.setPlayerExperience(player, manaAsXp);
+                // Calcular XP ganada desde el primer intento
+                int xpGained = currentXP - initialXP;
+                int finalXP = manaAsXp + xpGained; // Mana + XP que ganó durante sincronización
+
+                if (currentXP != finalXP) {
+                    plugin.getLogger().info("[MXPS] Sincronizando XP desde Mana para " + player.getName() + " -> " + finalXP + " (intento " + attempts + ")" + (xpGained > 0 ? " [+XP: " + xpGained + "]" : ""));
+                    XPUtils.setPlayerExperience(player, finalXP);
 
                     // Verificación inmediata en el siguiente tick por si otro plugin sobrescribe en el mismo tick
                     Bukkit.getScheduler().runTask(plugin, () -> {
                         if (!player.isOnline()) return;
                         int afterXP = XPUtils.getTotalExperience(player);
-                        if (afterXP == manaAsXp) {
+                        if (afterXP == finalXP) {
                             plugin.getLogger().fine("[MXPS] Verificación: XP correctamente sincronizada para " + player.getName());
-                            cancel();
+                            finishAndCancel();
                         } else {
-                            plugin.getLogger().fine("[MXPS] Verificación: XP aún no igual a target (tiene=" + afterXP + ", espera=" + manaAsXp + ") para " + player.getName());
+                            plugin.getLogger().fine("[MXPS] Verificación: XP aún no igual a target (tiene=" + afterXP + ", espera=" + finalXP + ") para " + player.getName());
                         }
                     });
 
                 } else {
                     // Ya está sincronizado
-                    cancel();
+                    finishAndCancel();
                 }
 
                 if (attempts >= maxAttempts) {
                     plugin.getLogger().warning("[MXPS] No se pudo sincronizar completamente XP desde Mana para " + player.getName() + " tras " + attempts + " intentos.");
-                    cancel();
+                    finishAndCancel();
                 }
             }
-        }.runTaskTimer(plugin, period, period);
+        }.runTaskTimer(plugin, initialDelay, period);
 
-        // Reintento final por si AuraSkills actualiza más tarde; 40L ≈ 2s
+        // Reintento final por si AuraSkills actualiza más tarde; 50L ≈ 2.5s
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (!player.isOnline()) return;
-            if (auraApi == null) return;
-            SkillsUser user = auraApi.getUser(player.getUniqueId());
-            if (user == null) return;
-            double mana = user.getMana();
-            if (mana < 0) mana = 0;
-            int manaAsXp = (int) Math.round(mana);
-            int currentXP = XPUtils.getTotalExperience(player);
-            plugin.getLogger().fine("[MXPS] Reintento final - " + player.getName() + ": mana=" + mana + ", currentTotalXP=" + currentXP + ", targetXP=" + manaAsXp);
-            if (currentXP != manaAsXp) {
-                plugin.getLogger().info("[MXPS] Reintento final: sincronizando XP desde Mana para " + player.getName() + " -> " + manaAsXp);
-                XPUtils.setPlayerExperience(player, manaAsXp);
+            try {
+                if (!player.isOnline()) return;
+                if (auraApi == null) return;
+                SkillsUser user = auraApi.getUser(player.getUniqueId());
+                if (user == null) return;
+                double mana = user.getMana();
+                if (mana < 0) mana = 0;
+                int manaAsXp = (int) Math.round(mana);
+                int currentXP = XPUtils.getTotalExperience(player);
+                plugin.getLogger().fine("[MXPS] Reintento final - " + player.getName() + ": mana=" + mana + ", currentTotalXP=" + currentXP + ", targetXP=" + manaAsXp);
+                if (currentXP != manaAsXp) {
+                    plugin.getLogger().info("[MXPS] Reintento final: sincronizando XP desde Mana para " + player.getName() + " -> " + manaAsXp);
+                    XPUtils.setPlayerExperience(player, manaAsXp);
+                }
+            } finally {
+                // Asegurar desbloqueo pase lo que pase
+                plugin.endPlayerSync(uuid);
             }
-        }, 40L);
+        }, 50L);
     }
 }
