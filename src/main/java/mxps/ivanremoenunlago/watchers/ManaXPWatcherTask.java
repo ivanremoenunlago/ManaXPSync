@@ -30,22 +30,49 @@ public class ManaXPWatcherTask implements Runnable {
     private final Map<UUID, Integer> lastXP = new HashMap<>();
     private final Map<UUID, Integer> lastMana = new HashMap<>();
 
+    // Control de ticks desde que el jugador entró (Inmunidad de 1.5 segundos)
+    private final Map<UUID, Integer> ticksSinceJoin = new HashMap<>();
+    private static final int SAFETY_TICKS = 30; // 30 ticks = 1.5 segundos (corriendo a 20 ticks/s)
+
     public ManaXPWatcherTask(AuraSkillsApi api) {
         this.api = api;
     }
 
     @Override
     public void run() {
+        // Limpieza automática para evitar fugas de memoria si los jugadores se desconectan
+        ticksSinceJoin.keySet().removeIf(id -> Bukkit.getPlayer(id) == null);
+        lastXP.keySet().removeIf(id -> Bukkit.getPlayer(id) == null);
+        lastMana.keySet().removeIf(id -> Bukkit.getPlayer(id) == null);
 
         for (Player player : Bukkit.getOnlinePlayers()) {
 
             UUID id = player.getUniqueId();
+
+            // --- SISTEMA DE SEGURIDAD POST-LOGIN ---
+            int currentTicks = ticksSinceJoin.getOrDefault(id, 0);
+
+            if (currentTicks < SAFETY_TICKS) {
+                // Como esta tarea corre cada 10 ticks, sumamos 10 al contador
+                ticksSinceJoin.put(id, currentTicks + 10);
+
+                // Limpiamos rastros del caché viejo mientras esté en el periodo de espera
+                lastXP.remove(id);
+                lastMana.remove(id);
+
+                // Log de depuración para el periodo de seguridad
+                //Bukkit.getLogger().info("[MXPS] " + player.getName() + " en periodo de seguridad (" + (currentTicks + 10) + "/" + SAFETY_TICKS + " ticks). Saltando.");
+                continue;
+            }
+            // ----------------------------------------
+
             SkillsUser user = api.getUser(id);
+            if (user == null) continue;
 
             int currentXP = XPUtils.getTotalExperience(player);
             int currentMana = (int) user.getMana();
 
-            // FIRST TICK INITIALIZATION
+            // FIRST TICK INITIALIZATION (Ocurrirá en el primer ciclo tras pasar la inmunidad)
             if (!lastXP.containsKey(id) || !lastMana.containsKey(id)) {
                 lastXP.put(id, currentXP);
                 lastMana.put(id, currentMana);
